@@ -283,6 +283,49 @@ sonidovivo-react-backend/
 └─ README.md
 
 ```
+### Diagrama de Secuencia: Autenticación JWT y Control de Acceso
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Usuario (Frontend React)
+    participant API as Backend Spring Boot
+    participant SEC as JwtAuthenticationFilter
+    participant DB as MySQL
+
+    U->>API: POST /api/v1/auth/login (correo, password)
+    API->>DB: Valida credenciales y rol
+    DB-->>API: Usuario válido (ROL)
+    API-->>U: 200 OK { accessToken (JWT) }
+
+    Note over U,API: Consumo de endpoint protegido
+    U->>API: GET /api/v1/pedidos (Authorization: Bearer <token>)
+    API->>SEC: Valida firma, emisor, destinatario y expiración
+    alt Token inválido o expirado
+        SEC-->>U: 401 Unauthorized (Interceptor limpia sesión y redirige a /login)
+    else Rol sin permisos para la ruta
+        SEC-->>U: 403 Forbidden (Acceso denegado por rol)
+    else Token y rol válidos
+        SEC->>DB: Consulta registros autorizados
+        DB-->>API: Datos solicitados
+        API-->>U: 200 OK (JSON)
+    end
+```  
+
+### Diagrama de Estados: Ciclo de Vida de un Pedido
+
+```mermaid
+
+
+stateDiagram-v2
+    [*] --> PENDIENTE : Cliente confirma compra (POST /v1/pedidos - descuenta stock)
+    PENDIENTE --> EN_PREPARACION : Vendedor / Admin inicia despacho
+    PENDIENTE --> CANCELADO : Cancelación (restaura stock)
+    EN_PREPARACION --> ENVIADO : Pedido despachado al cliente
+    ENVIADO --> ENTREGADO : Recepción confirmada
+    ENTREGADO --> [*]
+    CANCELADO --> [*]
+```   
 
 ## Tecnologías
 - Java 21 + Spring Boot 4.1.2
