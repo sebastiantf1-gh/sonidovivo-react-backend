@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -109,18 +110,43 @@ public class PedidoService {
     }
 
     @Transactional(readOnly = true)
-    public List<PedidoResponse> listar(Authentication authentication) {
+    public List<PedidoResponse> listar(Authentication authentication, Long usuarioId, String estado) {
+        String estadoNormalizado = validarEstadoOpcional(estado);
         List<Pedido> pedidos;
+
         if (esPersonal(authentication)) {
-            pedidos = pedidoRepository.findAllByOrderByFechaCreacionDesc();
+            if (usuarioId != null) {
+                Usuario usuarioObjetivo = usuarioRepository.findById(usuarioId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                                "Usuario no encontrado con id: " + usuarioId));
+                pedidos = (estadoNormalizado != null)
+                        ? pedidoRepository.findByUsuarioAndEstadoIgnoreCaseOrderByFechaCreacionDesc(usuarioObjetivo, estadoNormalizado)
+                        : pedidoRepository.findByUsuarioOrderByFechaCreacionDesc(usuarioObjetivo);
+            } else {
+                pedidos = (estadoNormalizado != null)
+                        ? pedidoRepository.findByEstadoIgnoreCaseOrderByFechaCreacionDesc(estadoNormalizado)
+                        : pedidoRepository.findAllByOrderByFechaCreacionDesc();
+            }
         } else {
+            Long idAutenticado = extraerIdUsuario(authentication);
+            if (usuarioId != null && !usuarioId.equals(idAutenticado)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "No tienes permiso para consultar el historial de pedidos de otro usuario");
+            }
             Usuario cliente = obtenerUsuarioAutenticado(authentication);
-            pedidos = pedidoRepository.findByUsuarioOrderByFechaCreacionDesc(cliente);
+            pedidos = (estadoNormalizado != null)
+                    ? pedidoRepository.findByUsuarioAndEstadoIgnoreCaseOrderByFechaCreacionDesc(cliente, estadoNormalizado)
+                    : pedidoRepository.findByUsuarioOrderByFechaCreacionDesc(cliente);
         }
 
         return pedidos.stream()
                 .map(PedidoResponse::desdeEntidad)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PedidoResponse> listarPorUsuario(Long usuarioId, Authentication authentication) {
+        return listar(authentication, usuarioId, null);
     }
 
     @Transactional(readOnly = true)
@@ -169,8 +195,30 @@ public class PedidoService {
             }
         }
 
+        // Registra el código de seguimiento si se informa o lo genera al despachar pedidos con envío.
+        if (request.codigoSeguimiento() != null && !request.codigoSeguimiento().isBlank()) {
+            pedido.setCodigoSeguimiento(request.codigoSeguimiento().trim());
+        } else if (nuevoEstado.equals("Despachado")
+                && "despacho".equalsIgnoreCase(pedido.getTipoDespacho())
+                && (pedido.getCodigoSeguimiento() == null || pedido.getCodigoSeguimiento().isBlank())) {
+            pedido.setCodigoSeguimiento(generarCodigoSeguimiento());
+        }
+
         pedido.setEstado(nuevoEstado);
+        pedido.setFechaActualizacion(LocalDateTime.now());
         return PedidoResponse.desdeEntidad(pedidoRepository.save(pedido));
+    }
+
+    private String validarEstadoOpcional(String estado) {
+        if (estado == null || estado.isBlank()) {
+            return null;
+        }
+        String limpio = estado.trim();
+        return ESTADOS_VALIDOS.stream()
+                .filter(valido -> valido.equalsIgnoreCase(limpio))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Estado inválido. Valores permitidos: En preparación, Despachado, Entregado, Cancelado"));
     }
 
     private Usuario obtenerUsuarioAutenticado(Authentication authentication) {
@@ -197,5 +245,10 @@ public class PedidoService {
     private String generarCodigoPedido() {
         String sufijo = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         return "ORD-" + sufijo;
+    }
+
+    private String generarCodigoSeguimiento() {
+        String sufijo = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        return "SEG-" + sufijo;
     }
 }

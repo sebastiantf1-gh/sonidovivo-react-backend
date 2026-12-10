@@ -12,9 +12,11 @@ public record PedidoResponse(
         String clienteNombre,
         String clienteEmail,
         LocalDateTime fechaCreacion,
+        LocalDateTime fechaActualizacion,
         String estado,
         String tipoDespacho,
         String direccionDespacho,
+        String codigoSeguimiento,
         Integer total,
         List<DetallePedidoResponse> items
 ) {
@@ -33,9 +35,11 @@ public record PedidoResponse(
                 nombreCompleto,
                 pedido.getUsuario().getEmail(),
                 pedido.getFechaCreacion(),
+                pedido.getFechaActualizacion(),
                 pedido.getEstado(),
                 pedido.getTipoDespacho(),
                 pedido.getDireccionDespacho(),
+                pedido.getCodigoSeguimiento(),
                 pedido.getTotal(),
                 detalles
         );

@@ -31,6 +31,9 @@ public class Pedido {
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 
+    @Column(name = "fecha_actualizacion")
+    private LocalDateTime fechaActualizacion;
+
     @Column(name = "estado", nullable = false, length = 40)
     private String estado;
 
@@ -39,6 +42,9 @@ public class Pedido {
 
     @Column(name = "direccion_despacho", length = 255)
     private String direccionDespacho;
+
+    @Column(name = "codigo_seguimiento", length = 60)
+    private String codigoSeguimiento;
 
     @Column(name = "total", nullable = false)
     private Integer total;
@@ -49,12 +55,21 @@ public class Pedido {
 
     @PrePersist
     public void prePersist() {
+        LocalDateTime ahora = LocalDateTime.now();
         if (this.fechaCreacion == null) {
-            this.fechaCreacion = LocalDateTime.now();
+            this.fechaCreacion = ahora;
+        }
+        if (this.fechaActualizacion == null) {
+            this.fechaActualizacion = this.fechaCreacion;
         }
         if (this.estado == null || this.estado.isBlank()) {
             this.estado = "En preparación";
         }
+    }
+
+    @PreUpdate
+    public void preUpdate() {
+        this.fechaActualizacion = LocalDateTime.now();
     }
 
     public void agregarDetalle(DetallePedido detalle) {

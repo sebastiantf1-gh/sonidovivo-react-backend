@@ -8,5 +8,7 @@ import java.util.List;
 
 public interface PedidoRepository extends JpaRepository<Pedido, Long> {
     List<Pedido> findByUsuarioOrderByFechaCreacionDesc(Usuario usuario);
+    List<Pedido> findByUsuarioAndEstadoIgnoreCaseOrderByFechaCreacionDesc(Usuario usuario, String estado);
     List<Pedido> findAllByOrderByFechaCreacionDesc();
+    List<Pedido> findByEstadoIgnoreCaseOrderByFechaCreacionDesc(String estado);
 }
