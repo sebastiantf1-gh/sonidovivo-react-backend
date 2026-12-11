@@ -326,7 +326,74 @@ stateDiagram-v2
     ENTREGADO --> [*]
     CANCELADO --> [*]
 ```   
+### Diagrama Entidad-Relación (MySQL + Flyway)
 
+```mermaid
+erDiagram
+    ROL ||--o{ USUARIO : "tiene"
+    CATEGORIA ||--o{ PRODUCTO : "clasifica"
+    USUARIO ||--o{ PEDIDO : "realiza"
+    PEDIDO ||--|{ DETALLE_PEDIDO : "contiene"
+    PRODUCTO ||--o{ DETALLE_PEDIDO : "incluido_en"
+
+    ROL {
+        BIGINT id PK
+        VARCHAR nombre_rol UK "Administrador | Vendedor | Cliente"
+        VARCHAR descripcion
+    }
+
+    USUARIO {
+        BIGINT id_usuario PK
+        VARCHAR nombre
+        VARCHAR apellido
+        VARCHAR email UK
+        VARCHAR password "Hash BCrypt"
+        VARCHAR numero_telefono
+        TIMESTAMP fecha_registro
+        BIGINT id_rol FK
+    }
+
+    CATEGORIA {
+        BIGINT id_categoria PK
+        VARCHAR nombre UK
+        VARCHAR imagen
+        VARCHAR texto_alternativo
+    }
+
+    PRODUCTO {
+        BIGINT id_producto PK
+        VARCHAR codigo UK "SKU"
+        VARCHAR nombre
+        VARCHAR marca
+        VARCHAR modelo
+        VARCHAR descripcion_breve
+        INT precio_clp
+        INT stock
+        INT stock_minimo
+        VARCHAR imagen
+        BIGINT id_categoria FK
+    }
+
+    PEDIDO {
+        BIGINT id_pedido PK
+        VARCHAR codigo_pedido UK
+        BIGINT id_usuario FK
+        TIMESTAMP fecha_creacion
+        VARCHAR estado "En preparación | Despachado | Entregado | Cancelado"
+        VARCHAR tipo_despacho "RETIRO | DESPACHO"
+        VARCHAR direccion_despacho
+        INT total
+    }
+
+    DETALLE_PEDIDO {
+        BIGINT id_detalle PK
+        BIGINT id_pedido FK
+        BIGINT id_producto FK
+        INT cantidad
+        INT precio_unitario
+        INT subtotal
+    }
+```
 ## Tecnologías
 - Java 21 + Spring Boot 4.1.2
 - Spring WebMVC, Spring Data JPA y Spring Validation
@@ -385,16 +452,16 @@ chmod +x mvnw
 Una vez iniciado Tomcat en el puerto `8080`, abre Swagger UI en:
 
 ```text
-http://<IP_EC2_BACKEND>:8080/api/swagger-ui.html
+http://34.232.163.85:8080/api/swagger-ui.html
 ```
 
-**Cuentas ficticias de prueba (insertadas por `DataSeeder` si no existen):**
+**Cuentas ficticias de prueba (insertadas por `DataSeeder` desde `.env` si no existen):**
 
-| Correo | Contraseña | Rol |
+| Correo | Rol | Alcance en el sistema |
 |---|---|---|
-| `admin@duoc.cl` | `Admin1234` | Administrador |
-| `vendedor@duoc.cl` | `Vendedor1234` | Vendedor |
-| `cliente@gmail.com` | `Cliente1234` | Cliente |
+| `admin@duoc.cl` | Administrador | Gestión total de usuarios, categorías, productos, stock y pedidos |
+| `vendedor@duoc.cl` | Vendedor | Consulta de catálogo, ajuste de stock (`PATCH /v1/productos/{id}/stock`) y gestión de pedidos |
+| `cliente@gmail.com` | Cliente | Compra en tienda, consulta de comprobantes e historial propio |
 
 > Nota: Si se reinicia la instancia frontend en EC2 y cambia su IPv4 pública, actualiza `CORS_ORIGINS` en `.env` y reinicia Spring Boot.
 
