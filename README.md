@@ -1,8 +1,16 @@
-Proyecto de la Evaluación Parcial 3 de **Desarrollo Fullstack II (DSY1104)**, Duoc UC. Es la API REST completa de la tienda **Sonido Vivo**, desarrollada con **Spring Boot**, **MySQL 8 en Docker** con persistencia real, **Flyway**, **Spring Security + JWT** y documentación interactiva en **Swagger UI**.
+# Backend API REST — Sonido Vivo (EFT DSY1104)
 
-- **Repositorio Frontend (React):** `https://github.com/benjav892/sonido-vivo-react`
-- **URL Base API (EC2):** `http://<IP_EC2_BACKEND>:8080/api`
-- **Documentación Swagger UI (EC2):** `http://<IP_EC2_BACKEND>:8080/api/swagger-ui.html`
+**Asignatura:** Desarrollo Fullstack II (`DSY1104`) — Duoc UC | Examen Final Transversal (EFT)
+
+API REST completa de la tienda **Sonido Vivo**, desarrollada con **Spring Boot**, **MySQL 8 en Docker** con persistencia real, **Flyway**, **Spring Security + JWT** y documentación interactiva en **Swagger UI**.
+
+### Enlaces del proyecto y entregables EFT
+
+- **Repositorio Frontend (React):** **https://github.com/benjav892/sonido-vivo-react**
+- **URL Base API (EC2):** **http://34.232.163.85:8080/api**
+- **Documentación Swagger UI (EC2):** **http://34.232.163.85:8080/api/swagger-ui.html**
+- **Carpeta de documentación (Google Drive):** **https://drive.google.com/drive/folders/1DWg9AXXB8mmtMBFIYkqMC4ctOOw1t0hQ?usp=sharing**
+- **Video de presentación EFT:** `<ENLACE_DIRECTO_VIDEO_EFT>`
 
 ## Integrantes
 - Benjamin Vasquez (benjam.vasquezc@duocuc.cl)
@@ -14,26 +22,27 @@ Sonido Vivo
 
 ## Descripción del caso
 Sonido Vivo es una tienda dedicada a la venta de instrumentos musicales y equipos de sonido.
-Este backend provee la capa de persistencia relacional en MySQL, autenticación con tokens JWT, control de acceso por roles (`Administrador`, `Vendedor`, `Cliente`), CRUD completo de usuarios y catálogo (categorías y productos con ajuste de stock) y el flujo transaccional de pedidos con validación de stock que retorna `409 Conflict` cuando una solicitud supera el inventario disponible.
+Este backend provee la capa de persistencia relacional en MySQL, autenticación con tokens JWT, control de acceso por roles (`Administrador`, `Vendedor`, `Cliente`), gestión de perfil propio, CRUD completo de usuarios y catálogo (categorías y productos con ajuste de stock e ítems críticos), reportes de ventas por período y estado, y el flujo transaccional de pedidos con validación atómica de stock (`409 Conflict`), seguimiento de despachos e historial filtrable por usuario.
 
 ## Estado del proyecto
 
 | Módulo / Funcionalidad | Estado | Detalle técnico |
 |---|---|---|
-| Base de datos MySQL y migraciones | Implementado | Contenedor `mysql:8.0` con volumen persistente `mysql_data` y migraciones Flyway `V1`–`V7` (3 roles, 10 categorías y 51 productos iniciales) |
-| Autenticación y JWT | Implementado | Registro (`POST /v1/auth/register` con BCrypt y rol `Cliente` en servidor), login (`POST /v1/auth/login` con JWT `HS256`) y perfil (`GET /v1/auth/me`) |
+| Base de datos MySQL y migraciones | Implementado | Contenedor `mysql:8.0` con volumen persistente `mysql_data` y migraciones Flyway `V1`–`V8` (3 roles, 10 categorías, 51 productos iniciales y columnas de seguimiento/actualización de pedidos) |
+| Autenticación y JWT | Implementado | Registro (`POST /v1/auth/register` con BCrypt y rol `Cliente` en servidor), login (`POST /v1/auth/login` con JWT `HS256`) y sesión vigente (`GET /v1/auth/me`) |
+| Perfil propio | Implementado | `GET` y `PUT /v1/perfil`: el usuario consulta y edita solo su nombre, apellido y teléfono (el id sale del JWT; el rol y el correo no son modificables y se rechazan con `400`) |
 | CRUD de usuarios | Implementado | `GET`, `GET /{id}`, `POST`, `PUT /{id}` y `DELETE /{id}` exclusivo de `Administrador` (impide auto-eliminación con `409`) |
 | CRUD de categorías | Implementado | Lectura pública (`GET`); escritura (`POST`, `PUT`, `DELETE`) para `Administrador` y `Vendedor` con `409` por nombre duplicado o productos asociados |
-| CRUD de productos y stock | Implementado | Lectura pública (`GET`, por `id`, por `codigo`, filtros de categoría y críticos); escritura y `PATCH /{id}/stock` para `Administrador` y `Vendedor` |
-| Flujo de pedidos y regla `409` | Implementado | Creación transaccional con bloqueo pesimista, cálculo de precios en servidor, **`409 Conflict`** si supera stock, aislamiento por cliente (`403` ante pedidos ajenos) y actualización de estado con restitución de stock al cancelar |
-| Perfil propio | Implementado | `GET` y `PUT /v1/perfil`: el usuario consulta y edita solo su nombre, apellido y teléfono (el id sale del JWT; el rol y el correo no son modificables y se rechazan con `400`) |
+| CRUD de productos y stock | Implementado | Lectura pública (`GET`, por `id`, por `codigo`, filtros de categoría y `criticos=true`); escritura y `PATCH /{id}/stock` para `Administrador` y `Vendedor` |
+| Flujo de pedidos, seguimiento y regla `409` | Implementado | Creación transaccional con bloqueo pesimista, cálculo de precios en servidor, **`409 Conflict`** si supera stock, aislamiento por cliente (`403` ante pedidos o historiales ajenos), historial por usuario, código de seguimiento (`codigoSeguimiento`) y restitución de stock al cancelar |
+| Reportes de ventas | Implementado | `GET /v1/reportes/ventas/periodo` (agrupado por día o mes, excluyendo cancelados) y `GET /v1/reportes/ventas/estado` para `Administrador` y `Vendedor` |
 | Manejo global de errores, CORS y Swagger | Implementado | `GlobalExceptionHandler` (`{ mensaje, detalles }`), orígenes desde `CORS_ORIGINS` y OpenAPI/Swagger UI con `bearerAuth` |
 
 ## Endpoints principales
 
 Todas las rutas se sirven bajo `server.servlet.context-path=/api`:
 
-**Autenticación y Usuarios**
+**Autenticación, Perfil y Usuarios**
 
 | Método | Ruta | Acceso | Respuestas principales | Descripción |
 |---|---|---|---|---|
@@ -65,14 +74,15 @@ Todas las rutas se sirven bajo `server.servlet.context-path=/api`:
 | `PATCH` | `/api/v1/productos/{id}/stock` | `Administrador`, `Vendedor` | `200`, `400`, `401`, `403`, `404` | Actualiza directamente el stock disponible de un producto |
 | `DELETE` | `/api/v1/productos/{id}` | `Administrador`, `Vendedor` | `204`, `401`, `403`, `404`, `409` | Elimina un producto (`409` si figura en pedidos registrados) |
 
-**Pedidos (Flujo Principal y Regla de Negocio `409`)**
+**Pedidos (Flujo Principal, Seguimiento y Regla de Negocio `409`)**
 
 | Método | Ruta | Acceso | Respuestas principales | Descripción |
 |---|---|---|---|---|
 | `POST` | `/api/v1/pedidos` | Autenticado | `201`, `400`, `401`, `404`, `409` | Crea un pedido descontando stock en transacción; devuelve **`409 Conflict`** si la cantidad supera el stock disponible |
-| `GET` | `/api/v1/pedidos` | Autenticado | `200`, `401` | `Cliente` ve solo sus propios pedidos; `Vendedor` y `Administrador` ven todos |
-| `GET` | `/api/v1/pedidos/{id}` | Autenticado | `200`, `401`, `403`, `404` | Detalle de un pedido (`403` si un `Cliente` consulta un pedido ajeno) |
-| `PATCH` | `/api/v1/pedidos/{id}/estado` | `Administrador`, `Vendedor` | `200`, `400`, `401`, `403`, `404`, `409` | Cambia estado (`En preparación`, `Despachado`, `Entregado`, `Cancelado`); restituir stock al cancelar; `409` si el pedido ya estaba finalizado |
+| `GET` | `/api/v1/pedidos` | Autenticado | `200`, `400`, `401`, `403`, `404` | Lista pedidos con filtros opcionales `usuarioId` y `estado` (`Cliente` ve solo los suyos y recibe `403` si intenta filtrar otro usuario; `Vendedor` y `Administrador` ven todos) |
+| `GET` | `/api/v1/pedidos/usuario/{usuarioId}` | Autenticado | `200`, `401`, `403`, `404` | Consulta el historial de pedidos de un usuario específico (`403` si un `Cliente` solicita otro ID) |
+| `GET` | `/api/v1/pedidos/{id}` | Autenticado | `200`, `401`, `403`, `404` | Detalle y comprobante de un pedido (`403` si un `Cliente` consulta un pedido ajeno) |
+| `PATCH` | `/api/v1/pedidos/{id}/estado` | `Administrador`, `Vendedor` | `200`, `400`, `401`, `403`, `404`, `409` | Cambia estado (`En preparación`, `Despachado`, `Entregado`, `Cancelado`), guarda o genera `codigoSeguimiento` (`SEG-XXXXXXXX`) al despachar, restituye stock al cancelar y devuelve `409` si ya estaba finalizado |
 
 **Reportes de ventas**
 
@@ -83,7 +93,7 @@ Todas las rutas se sirven bajo `server.servlet.context-path=/api`:
 
 ## Estructura del proyecto
 
-Arquitectura modular por dominio y capas dentro de `cl.duoc.sonidovivo_backend`: `auth/` (seguridad, JWT y usuarios), `catalogo/` (categorías y productos), `pedido/` (flujo de compra y regla `409`), junto con entidades JPA en `model/`, repositorios en `repository/` y migraciones versionadas en `resources/db/migration/`.
+Arquitectura modular por dominio y capas dentro de `cl.duoc.sonidovivo_backend`: `auth/` (seguridad, JWT, perfil propio y usuarios), `catalogo/` (categorías y productos), `pedido/` (flujo de compra, seguimiento y regla `409`) y `reporte/` (ventas por período y estado), junto con entidades JPA en `model/`, repositorios en `repository/`, pruebas unitarias en `src/test/` y migraciones versionadas `V1`–`V8` en `resources/db/migration/`.
 
 ```
 sonidovivo-react-backend/
@@ -167,7 +177,8 @@ sonidovivo-react-backend/
 │  │  │           │  ├─ PedidoRepository.java
 │  │  │           │  ├─ ProductoRepository.java
 │  │  │           │  ├─ RolRepository.java
-│  │  │           │  └─ UsuarioRepository.java
+│  │  │           │  ├─ UsuarioRepository.java
+│  │  │           │  └─ VentaProyeccion.java
 │  │  │           └─ SonidovivoBackendApplication.java
 │  │  └─ resources/
 │  │     ├─ db/
@@ -178,7 +189,8 @@ sonidovivo-react-backend/
 │  │     │     ├─ V4__create_table_categoria.sql
 │  │     │     ├─ V5__create_table_producto.sql
 │  │     │     ├─ V6__create_table_pedido_y_detalle.sql
-│  │     │     └─ V7__insert_catalogo_inicial.sql
+│  │     │     ├─ V7__insert_catalogo_inicial.sql
+│  │     │     └─ V8__add_seguimiento_to_pedido.sql
 │  │     ├─ static/
 │  │     ├─ templates/
 │  │     └─ application.properties
@@ -192,111 +204,6 @@ sonidovivo-react-backend/
 │                 ├─ reporte/
 │                 │  └─ ReporteServiceTest.java
 │                 └─ SonidovivoBackendApplicationTests.java
-├─ target/
-│  ├─ classes/
-│  │  ├─ cl/
-│  │  │  └─ duoc/
-│  │  │     └─ sonidovivo_backend/
-│  │  │        ├─ auth/
-│  │  │        │  ├─ config/
-│  │  │        │  │  ├─ DataSeeder.class
-│  │  │        │  │  ├─ GlobalExceptionHandler.class
-│  │  │        │  │  ├─ GlobalExceptionHandler$ErrorResponse.class
-│  │  │        │  │  ├─ OpenApiConfig.class
-│  │  │        │  │  └─ SecurityConfig.class
-│  │  │        │  ├─ controller/
-│  │  │        │  │  ├─ AuthController.class
-│  │  │        │  │  └─ UsuarioController.class
-│  │  │        │  ├─ dto/
-│  │  │        │  │  ├─ AuthResponse.class
-│  │  │        │  │  ├─ AuthResponse$AuthResponseBuilder.class
-│  │  │        │  │  ├─ LoginRequest.class
-│  │  │        │  │  ├─ RegistroRequest.class
-│  │  │        │  │  ├─ UsuarioCreateRequest.class
-│  │  │        │  │  ├─ UsuarioResponse.class
-│  │  │        │  │  ├─ UsuarioResponse$UsuarioResponseBuilder.class
-│  │  │        │  │  └─ UsuarioUpdateRequest.class
-│  │  │        │  ├─ security/
-│  │  │        │  │  ├─ JwtAuthenticationFilter.class
-│  │  │        │  │  └─ JwtService.class
-│  │  │        │  └─ service/
-│  │  │        │     ├─ AuthService.class
-│  │  │        │     └─ UsuarioService.class
-│  │  │        ├─ catalogo/
-│  │  │        │  ├─ controller/
-│  │  │        │  │  ├─ CategoriaController.class
-│  │  │        │  │  └─ ProductoController.class
-│  │  │        │  ├─ dto/
-│  │  │        │  │  ├─ CategoriaRequest.class
-│  │  │        │  │  ├─ CategoriaResponse.class
-│  │  │        │  │  ├─ ProductoRequest.class
-│  │  │        │  │  ├─ ProductoResponse.class
-│  │  │        │  │  └─ StockUpdateRequest.class
-│  │  │        │  └─ service/
-│  │  │        │     ├─ CategoriaService.class
-│  │  │        │     └─ ProductoService.class
-│  │  │        ├─ model/
-│  │  │        │  ├─ Categoria.class
-│  │  │        │  ├─ Categoria$CategoriaBuilder.class
-│  │  │        │  ├─ DetallePedido.class
-│  │  │        │  ├─ DetallePedido$DetallePedidoBuilder.class
-│  │  │        │  ├─ Pedido.class
-│  │  │        │  ├─ Pedido$PedidoBuilder.class
-│  │  │        │  ├─ Producto.class
-│  │  │        │  ├─ Producto$ProductoBuilder.class
-│  │  │        │  ├─ Rol.class
-│  │  │        │  ├─ Rol$RolBuilder.class
-│  │  │        │  ├─ Usuario.class
-│  │  │        │  └─ Usuario$UsuarioBuilder.class
-│  │  │        ├─ pedido/
-│  │  │        │  ├─ controller/
-│  │  │        │  │  └─ PedidoController.class
-│  │  │        │  ├─ dto/
-│  │  │        │  │  ├─ DetallePedidoResponse.class
-│  │  │        │  │  ├─ PedidoCreateRequest.class
-│  │  │        │  │  ├─ PedidoEstadoRequest.class
-│  │  │        │  │  ├─ PedidoItemRequest.class
-│  │  │        │  │  └─ PedidoResponse.class
-│  │  │        │  └─ service/
-│  │  │        │     └─ PedidoService.class
-│  │  │        ├─ repository/
-│  │  │        │  ├─ CategoriaRepository.class
-│  │  │        │  ├─ DetallePedidoRepository.class
-│  │  │        │  ├─ PedidoRepository.class
-│  │  │        │  ├─ ProductoRepository.class
-│  │  │        │  ├─ RolRepository.class
-│  │  │        │  └─ UsuarioRepository.class
-│  │  │        └─ SonidovivoBackendApplication.class
-│  │  ├─ db/
-│  │  │  └─ migration/
-│  │  │     ├─ V1__create_table_rol.sql
-│  │  │     ├─ V2__create_table_usuario.sql
-│  │  │     ├─ V3__insert_roles.sql
-│  │  │     ├─ V4__create_table_categoria.sql
-│  │  │     ├─ V5__create_table_producto.sql
-│  │  │     ├─ V6__create_table_pedido_y_detalle.sql
-│  │  │     └─ V7__insert_catalogo_inicial.sql
-│  │  └─ application.properties
-│  ├─ generated-sources/
-│  │  └─ annotations/
-│  ├─ generated-test-sources/
-│  │  └─ test-annotations/
-│  ├─ maven-status/
-│  │  └─ maven-compiler-plugin/
-│  │     ├─ compile/
-│  │     │  └─ default-compile/
-│  │     │     ├─ createdFiles.lst
-│  │     │     └─ inputFiles.lst
-│  │     └─ testCompile/
-│  │        └─ default-testCompile/
-│  │           ├─ createdFiles.lst
-│  │           └─ inputFiles.lst
-│  └─ test-classes/
-│     └─ cl/
-│        └─ duoc/
-│           └─ sonidovivo_backend/
-│              └─ SonidovivoBackendApplicationTests.class
-├─ .env
 ├─ .env.example
 ├─ .gitattributes
 ├─ .gitignore
@@ -309,6 +216,7 @@ sonidovivo-react-backend/
 └─ README.md
 
 ```
+
 ### Diagrama de Secuencia: Autenticación JWT y Control de Acceso
 
 ```mermaid
@@ -336,22 +244,22 @@ sequenceDiagram
         DB-->>API: Datos solicitados
         API-->>U: 200 OK (JSON)
     end
-```  
+```
 
 ### Diagrama de Estados: Ciclo de Vida de un Pedido
 
 ```mermaid
-
-
 stateDiagram-v2
-    [*] --> PENDIENTE : Cliente confirma compra (POST /v1/pedidos - descuenta stock)
-    PENDIENTE --> EN_PREPARACION : Vendedor / Admin inicia despacho
-    PENDIENTE --> CANCELADO : Cancelación (restaura stock)
-    EN_PREPARACION --> ENVIADO : Pedido despachado al cliente
-    ENVIADO --> ENTREGADO : Recepción confirmada
-    ENTREGADO --> [*]
-    CANCELADO --> [*]
-```   
+    [*] --> En_preparacion : Cliente confirma compra (POST /v1/pedidos - descuenta stock)
+    En_preparacion --> Despachado : Vendedor / Admin despacha (registra o genera codigoSeguimiento)
+    En_preparacion --> Entregado : Retiro en tienda completado
+    En_preparacion --> Cancelado : Cancelación (restituye stock)
+    Despachado --> Entregado : Recepción confirmada
+    Despachado --> Cancelado : Cancelación (restituye stock)
+    Entregado --> [*]
+    Cancelado --> [*]
+```
+
 ### Diagrama Entidad-Relación (MySQL + Flyway)
 
 ```mermaid
@@ -405,9 +313,11 @@ erDiagram
         VARCHAR codigo_pedido UK
         BIGINT id_usuario FK
         TIMESTAMP fecha_creacion
+        TIMESTAMP fecha_actualizacion
         VARCHAR estado "En preparación | Despachado | Entregado | Cancelado"
-        VARCHAR tipo_despacho "RETIRO | DESPACHO"
+        VARCHAR tipo_despacho "retiro | despacho"
         VARCHAR direccion_despacho
+        VARCHAR codigo_seguimiento
         INT total
     }
 
@@ -420,20 +330,23 @@ erDiagram
         INT subtotal
     }
 ```
+
 ## Tecnologías
 - Java 21 + Spring Boot 4.1.2
 - Spring WebMVC, Spring Data JPA y Spring Validation
 - Spring Security (sesiones `STATELESS`, `BCryptPasswordEncoder`) + JJWT 0.13.0 (`HS256`)
 - MySQL 8.0 en Docker Compose con volumen persistente (`mysql_data`)
-- Flyway (migraciones versionadas `V1`–`V7`)
+- Flyway (migraciones versionadas `V1`–`V8`)
 - Springdoc OpenAPI 3 / Swagger UI 3.0.3
+- JUnit 5 / Mockito (pruebas de servicios en `src/test/`)
 - Lombok
 
 ## Seguridad y decisiones técnicas
 - **Persistencia real sin exponer la base de datos:** MySQL corre en la misma instancia EC2 mediante `compose.yaml` con volumen `mysql_data` y política `restart: unless-stopped`. El puerto `3306` está enlazado únicamente a `127.0.0.1` y cerrado en el Security Group de AWS.
-- **Sin credenciales en Git:** `DB_PASS`, `JWT_SECRET` y `CORS_ORIGINS` se cargan desde un archivo `.env` local excluido en `.gitignore` (`spring.config.import=optional:file:.env[.properties]`).
+- **Sin credenciales en Git:** `DB_PASS`, `JWT_SECRET`, `CORS_ORIGINS` y las contraseñas de `DataSeeder` (`SEED_*_PASS`) se cargan desde un archivo `.env` local excluido en `.gitignore` (`spring.config.import=optional:file:.env[.properties]`).
 - **Integridad de negocio en pedidos (`409 Conflict`):** `PedidoService.crear` lee el propietario desde el JWT (`Authentication`), calcula precios y totales en el servidor, consolida cantidades por producto y bloquea cada fila con `@Lock(LockModeType.PESSIMISTIC_WRITE)` en una transacción `@Transactional`. Si algún producto no cuenta con stock suficiente, retorna `409 Conflict` y revierte toda la operación.
-- **Aislamiento de datos entre clientes:** `GET /api/v1/pedidos` filtra automáticamente por el usuario del token cuando el rol es `Cliente`, y `GET /api/v1/pedidos/{id}` devuelve `403 Forbidden` ante intentos de acceso horizontal (`IDOR`).
+- **Aislamiento de datos entre clientes:** `GET /api/v1/pedidos` filtra automáticamente por el usuario del token cuando el rol es `Cliente`, y tanto `GET /api/v1/pedidos/{id}` como `GET /api/v1/pedidos/usuario/{usuarioId}` devuelven `403 Forbidden` ante intentos de acceso horizontal (`IDOR`).
+- **Edición segura de perfil propio:** `PUT /api/v1/perfil` toma el identificador exclusivamente desde el JWT y rechaza campos no permitidos (`rol`, `email`) con `400 Bad Request`.
 
 ## Cómo ejecutar el proyecto
 
@@ -449,7 +362,7 @@ Copia `.env.example` a `.env` en la raíz del proyecto:
 cp .env.example .env
 ```
 
-Completa `DB_PASS`, `JWT_SECRET` (mínimo 32 caracteres) y reemplaza `IP_EC2_FRONTEND` por la IPv4 pública actual de la instancia frontend:
+Completa `DB_PASS`, `JWT_SECRET` (mínimo 32 caracteres), las contraseñas de demostración y los orígenes permitidos en `CORS_ORIGINS`:
 
 ```env
 DB_HOST=localhost
@@ -458,10 +371,13 @@ DB_NAME=sonidovivo
 DB_USER=root
 DB_PASS=
 JWT_SECRET=
-CORS_ORIGINS=http://localhost:5173,http://IP_EC2_FRONTEND:5173
+CORS_ORIGINS=http://localhost:5173,[http://34.232.163.85](http://34.232.163.85),[http://34.232.163.85:5173](http://34.232.163.85:5173)
+SEED_ADMIN_PASS=
+SEED_VENDEDOR_PASS=
+SEED_CLIENTE_PASS=
 ```
 
-### 3. Levantar base de datos y aplicación
+### 3. Levantar base de datos, ejecutar pruebas y arrancar la aplicación
 
 ```bash
 # Levantar MySQL 8 con volumen persistente en segundo plano
@@ -470,34 +386,39 @@ docker compose up -d
 # Verificar que el contenedor sonidovivo-mysql esté activo
 docker ps
 
-# Dar permisos al wrapper de Maven (solo la primera vez) y ejecutar Spring Boot
+# Dar permisos al wrapper de Maven (solo la primera vez)
 chmod +x mvnw
+
+# Ejecutar pruebas unitarias del backend (AuthServicePerfilTest, ReporteServiceTest)
+./mvnw test
+
+# Iniciar Spring Boot (aplica migraciones Flyway V1-V8 automáticamente)
 ./mvnw spring-boot:run
 ```
 
 Una vez iniciado Tomcat en el puerto `8080`, abre Swagger UI en:
 
 ```text
-http://34.232.163.85:8080/api/swagger-ui.html
+[http://34.232.163.85:8080/api/swagger-ui.html](http://34.232.163.85:8080/api/swagger-ui.html)
 ```
 
 **Cuentas ficticias de prueba (insertadas por `DataSeeder` desde `.env` si no existen):**
 
 | Correo | Rol | Alcance en el sistema |
 |---|---|---|
-| `admin@duoc.cl` | Administrador | Gestión total de usuarios, categorías, productos, stock y pedidos |
-| `vendedor@duoc.cl` | Vendedor | Consulta de catálogo, ajuste de stock (`PATCH /v1/productos/{id}/stock`) y gestión de pedidos |
-| `cliente@gmail.com` | Cliente | Compra en tienda, consulta de comprobantes e historial propio |
+| `admin@duoc.cl` | Administrador | Gestión total de usuarios, categorías, productos, stock, pedidos y reportes |
+| `vendedor@duoc.cl` | Vendedor | Consulta de catálogo, ajuste de stock (`PATCH /v1/productos/{id}/stock`), gestión de pedidos y reportes |
+| `cliente@gmail.com` | Cliente | Edición de perfil propio, compra en tienda, consulta de comprobantes y seguimiento en su historial |
 
-> Nota: Si se reinicia la instancia frontend en EC2 y cambia su IPv4 pública, actualiza `CORS_ORIGINS` en `.env` y reinicia Spring Boot.
+> Nota: La instancia EC2 cuenta con Elastic IP fija (`34.232.163.85`). Si se cambia el puerto o dominio desde el cual se sirve el frontend, actualiza `CORS_ORIGINS` en `.env` y reinicia Spring Boot.
 
 ## Bitácora de problemas
 
 | # | Problema | Causa | Solución | Lección |
 |---|---|---|---|---|
-| 1 | Flyway fallaba al arrancar y dos usuarios no podían compartir nombre ni apellido | Dos migraciones usaban el prefijo `V1__` y `usuario` tenía `UNIQUE` en `nombre` y `apellido` | Se versionaron las migraciones (`V1`–`V7`), dejando `UNIQUE` solo en `email` | Cada migración de Flyway debe ser única e inmutable una vez aplicada |
+| 1 | Flyway fallaba al arrancar y dos usuarios no podían compartir nombre ni apellido | Dos migraciones usaban el prefijo `V1__` y `usuario` tenía `UNIQUE` en `nombre` y `apellido` | Se versionaron las migraciones (`V1`–`V8`), dejando `UNIQUE` solo en `email` | Cada migración de Flyway debe ser única e inmutable una vez aplicada |
 | 2 | Spring Boot no tomaba las variables de `.env` al ejecutar `./mvnw spring-boot:run` | Spring Boot no importa archivos `.env` por defecto | Se agregó `spring.config.import=optional:file:.env[.properties]` en `application.properties` | Configurar explícitamente la carga de variables externas |
-| 3 | Los endpoints protegidos en Swagger devolvían `401` tras usar Authorize | Faltaba `@SecurityRequirement(name = "bearerAuth")` en los controladores | Se agregó la anotación en los controladores de usuarios, catálogo y pedidos | Registrar el esquema en `OpenApiConfig` requiere referenciarlo en cada controlador protegido |
+| 3 | Los endpoints protegidos en Swagger devolvían `401` tras usar Authorize | Faltaba `@SecurityRequirement(name = "bearerAuth")` en los controladores | Se agregó la anotación en los controladores protegidos | Registrar el esquema en `OpenApiConfig` requiere referenciarlo en cada controlador protegido |
 | 4 | Los commits hechos desde EC2 figuraban a nombre de `Ubuntu` | Git en la instancia no tenía configurados `user.name` ni `user.email` | Se configuró la identidad global de Git por integrante en cada EC2 | Verificar `git config` antes de crear commits en una instancia nueva |
 
 ## Límites conocidos y mejoras
@@ -506,6 +427,6 @@ http://34.232.163.85:8080/api/swagger-ui.html
 - No se implementó renovación automática de tokens (`refresh token`); al expirar el JWT (`1 hora`) el usuario debe volver a iniciar sesión.
 
 ## Material complementario
-Carpeta de Drive con documentos del semestre (ERS, Manual de Usuario y evidencias):
+Carpeta de Drive con documentos del semestre (ERS, Manual de Usuario, Informe de Pruebas y evidencias EFT):
 
 https://drive.google.com/drive/folders/1DWg9AXXB8mmtMBFIYkqMC4ctOOw1t0hQ?usp=sharing
