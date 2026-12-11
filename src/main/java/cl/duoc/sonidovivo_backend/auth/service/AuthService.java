@@ -1,16 +1,21 @@
 package cl.duoc.sonidovivo_backend.auth.service;
 
-import cl.duoc.sonidovivo_backend.auth.dto.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import cl.duoc.sonidovivo_backend.auth.dto.AuthResponse;
+import cl.duoc.sonidovivo_backend.auth.dto.LoginRequest;
+import cl.duoc.sonidovivo_backend.auth.dto.PerfilUpdateRequest;
+import cl.duoc.sonidovivo_backend.auth.dto.RegistroRequest;
+import cl.duoc.sonidovivo_backend.auth.dto.UsuarioResponse;
 import cl.duoc.sonidovivo_backend.auth.security.JwtService;
 import cl.duoc.sonidovivo_backend.model.Rol;
 import cl.duoc.sonidovivo_backend.model.Usuario;
 import cl.duoc.sonidovivo_backend.repository.RolRepository;
 import cl.duoc.sonidovivo_backend.repository.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -67,6 +72,20 @@ public class AuthService {
         Usuario usuario = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesión inválida"));
         return aRespuesta(usuario, buscarRol(usuario.getIdRol()).getNombreRol());
+    }
+
+    // Solo nombre, apellido y teléfono. El rol, el correo y la contraseña no se tocan desde el perfil.
+    public UsuarioResponse actualizarPerfil(Long idUsuario, PerfilUpdateRequest request) {
+        Usuario usuario = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesión inválida"));
+
+        usuario.setNombreUsuario(request.getNombre().trim());
+        usuario.setApellidoUsuario(request.getApellido().trim());
+        String telefono = request.getNumeroTelefono();
+        usuario.setNumeroTelefono(telefono == null || telefono.isBlank() ? null : telefono.trim());
+
+        Usuario guardado = usuarioRepository.save(usuario);
+        return aRespuesta(guardado, buscarRol(guardado.getIdRol()).getNombreRol());
     }
 
     private Rol buscarRol(Long idRol) {
