@@ -26,6 +26,7 @@ Este backend provee la capa de persistencia relacional en MySQL, autenticación 
 | CRUD de categorías | Implementado | Lectura pública (`GET`); escritura (`POST`, `PUT`, `DELETE`) para `Administrador` y `Vendedor` con `409` por nombre duplicado o productos asociados |
 | CRUD de productos y stock | Implementado | Lectura pública (`GET`, por `id`, por `codigo`, filtros de categoría y críticos); escritura y `PATCH /{id}/stock` para `Administrador` y `Vendedor` |
 | Flujo de pedidos y regla `409` | Implementado | Creación transaccional con bloqueo pesimista, cálculo de precios en servidor, **`409 Conflict`** si supera stock, aislamiento por cliente (`403` ante pedidos ajenos) y actualización de estado con restitución de stock al cancelar |
+| Perfil propio | Implementado | `GET` y `PUT /v1/perfil`: el usuario consulta y edita solo su nombre, apellido y teléfono (el id sale del JWT; el rol y el correo no son modificables y se rechazan con `400`) |
 | Manejo global de errores, CORS y Swagger | Implementado | `GlobalExceptionHandler` (`{ mensaje, detalles }`), orígenes desde `CORS_ORIGINS` y OpenAPI/Swagger UI con `bearerAuth` |
 
 ## Endpoints principales
@@ -39,6 +40,8 @@ Todas las rutas se sirven bajo `server.servlet.context-path=/api`:
 | `POST` | `/api/v1/auth/register` | Público | `201`, `400`, `409` | Registra un nuevo cliente (rol `Cliente` asignado por el servidor) |
 | `POST` | `/api/v1/auth/login` | Público | `200`, `400`, `401` | Valida credenciales y emite `accessToken` JWT |
 | `GET` | `/api/v1/auth/me` | Autenticado | `200`, `401` | Retorna los datos del usuario autenticado desde el JWT |
+| `GET` | `/api/v1/perfil` | Autenticado | `200`, `401` | Consulta el perfil propio (el id se toma del JWT) |
+| `PUT` | `/api/v1/perfil` | Autenticado | `200`, `400`, `401` | Edita nombre, apellido y teléfono propios; si se envía `rol`, `email` u otro campo, responde `400` |
 | `GET` | `/api/v1/usuarios` | `Administrador` | `200`, `401`, `403` | Lista todos los usuarios registrados |
 | `GET` | `/api/v1/usuarios/{id}` | `Administrador` | `200`, `401`, `403`, `404` | Consulta un usuario por su ID |
 | `POST` | `/api/v1/usuarios` | `Administrador` | `201`, `400`, `401`, `403`, `409` | Crea un usuario asignando su rol |
@@ -71,6 +74,13 @@ Todas las rutas se sirven bajo `server.servlet.context-path=/api`:
 | `GET` | `/api/v1/pedidos/{id}` | Autenticado | `200`, `401`, `403`, `404` | Detalle de un pedido (`403` si un `Cliente` consulta un pedido ajeno) |
 | `PATCH` | `/api/v1/pedidos/{id}/estado` | `Administrador`, `Vendedor` | `200`, `400`, `401`, `403`, `404`, `409` | Cambia estado (`En preparación`, `Despachado`, `Entregado`, `Cancelado`); restituir stock al cancelar; `409` si el pedido ya estaba finalizado |
 
+**Reportes de ventas**
+
+| Método | Ruta | Acceso | Respuestas principales | Descripción |
+|---|---|---|---|---|
+| `GET` | `/api/v1/reportes/ventas/periodo` | `Administrador`, `Vendedor` | `200`, `400`, `401`, `403` | Pedidos y monto vendido por `dia` o `mes` (`desde`, `hasta` en `yyyy-MM-dd` y `agrupacion`); excluye pedidos `Cancelado`. Por defecto, los últimos 30 días |
+| `GET` | `/api/v1/reportes/ventas/estado` | `Administrador`, `Vendedor` | `200`, `400`, `401`, `403` | Cantidad de pedidos y monto por estado (`En preparación`, `Despachado`, `Entregado`, `Cancelado`) en el rango `desde`–`hasta` |
+
 ## Estructura del proyecto
 
 Arquitectura modular por dominio y capas dentro de `cl.duoc.sonidovivo_backend`: `auth/` (seguridad, JWT y usuarios), `catalogo/` (categorías y productos), `pedido/` (flujo de compra y regla `409`), junto con entidades JPA en `model/`, repositorios en `repository/` y migraciones versionadas en `resources/db/migration/`.
@@ -94,10 +104,12 @@ sonidovivo-react-backend/
 │  │  │           │  │  └─ SecurityConfig.java
 │  │  │           │  ├─ controller/
 │  │  │           │  │  ├─ AuthController.java
+│  │  │           │  │  ├─ PerfilController.java
 │  │  │           │  │  └─ UsuarioController.java
 │  │  │           │  ├─ dto/
 │  │  │           │  │  ├─ AuthResponse.java
 │  │  │           │  │  ├─ LoginRequest.java
+│  │  │           │  │  ├─ PerfilUpdateRequest.java
 │  │  │           │  │  ├─ RegistroRequest.java
 │  │  │           │  │  ├─ UsuarioCreateRequest.java
 │  │  │           │  │  ├─ UsuarioResponse.java
@@ -139,6 +151,16 @@ sonidovivo-react-backend/
 │  │  │           │  │  └─ PedidoResponse.java
 │  │  │           │  └─ service/
 │  │  │           │     └─ PedidoService.java
+│  │  │           ├─ reporte/
+│  │  │           │  ├─ controller/
+│  │  │           │  │  └─ ReporteController.java
+│  │  │           │  ├─ dto/
+│  │  │           │  │  ├─ ReporteEstadoResponse.java
+│  │  │           │  │  ├─ ReportePeriodoResponse.java
+│  │  │           │  │  ├─ VentaEstadoItem.java
+│  │  │           │  │  └─ VentaPeriodoItem.java
+│  │  │           │  └─ service/
+│  │  │           │     └─ ReporteService.java
 │  │  │           ├─ repository/
 │  │  │           │  ├─ CategoriaRepository.java
 │  │  │           │  ├─ DetallePedidoRepository.java
@@ -165,6 +187,10 @@ sonidovivo-react-backend/
 │        └─ cl/
 │           └─ duoc/
 │              └─ sonidovivo_backend/
+│                 ├─ auth/
+│                 │  └─ AuthServicePerfilTest.java
+│                 ├─ reporte/
+│                 │  └─ ReporteServiceTest.java
 │                 └─ SonidovivoBackendApplicationTests.java
 ├─ target/
 │  ├─ classes/
