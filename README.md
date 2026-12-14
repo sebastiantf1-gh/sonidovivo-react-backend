@@ -10,7 +10,7 @@ API REST completa de la tienda **Sonido Vivo**, desarrollada con **Spring Boot**
 - **URL Base API (EC2):** **http://34.232.163.85:8080/api**
 - **Documentación Swagger UI (EC2):** **http://34.232.163.85:8080/api/swagger-ui.html**
 - **Carpeta de documentación (Google Drive):** **https://drive.google.com/drive/folders/1DWg9AXXB8mmtMBFIYkqMC4ctOOw1t0hQ?usp=sharing**
-- **Video de presentación EFT:** `<ENLACE_DIRECTO_VIDEO_EFT>`
+- **Video de presentación EFT:** **https://drive.google.com/file/d/1NsTdt-j-d35m7FXR7r8FWSNlDKbMyvkH/view?usp=sharing**
 
 ## Integrantes
 - Benjamin Vasquez (benjam.vasquezc@duocuc.cl)
